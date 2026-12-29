@@ -60,11 +60,15 @@ class MainActivity : Activity() {
   }
 
   private fun training(main: LinearLayout, work: Long) {
-    val set = d.time("set"); val rest = d.time("rest")
-    val since = if (set > 0) set else if (rest > 0) rest else work
-    main.addView(TextView(this).apply { text = if (set > 0) "Serie en curso" else if (rest > 0) "Descanso" else "Entrenamiento ${fmt(work)}"; gravity = Gravity.CENTER })
+    val set = d.time("set"); val rest = d.time("rest"); val end = d.time("end")
+    val running = set > 0 && end == 0L
+    val since = if (running) set else if (rest > 0) rest else work
+    main.addView(TextView(this).apply { text = if (running) "Serie en curso" else if (rest > 0) "Descanso" else "Entrenamiento ${fmt(work)}"; gravity = Gravity.CENTER })
     main.addView(Chronometer(this).apply { textSize = 48f; gravity = Gravity.CENTER; setTextColor(0xFFFF4352.toInt())
       base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - since); start() })
+    main.addView(TextView(this).apply { text = "Tiempo total"; gravity = Gravity.CENTER })
+    main.addView(Chronometer(this).apply { textSize = 24f; gravity = Gravity.CENTER
+      base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - work); start() })
     val ex = d.exercises().objs()
     if (ex.isEmpty()) return
     val sets = d.array("sets").objs()
@@ -103,14 +107,19 @@ class MainActivity : Activity() {
     pick.setOnValueChangedListener { _, _, _ -> build() }
     main.addView(pick)
     main.addView(HorizontalScrollView(this).apply { isFillViewport = true; addView(box) })
-    build()
-    main.button(if (set > 0) "■ PARAR SERIE" else "▶ EMPEZAR SERIE") {
+    if (end > 0) build() else box.removeAllViews()
+    fun store(until: Long) {
+      val o = JSONObject().put("w", work).put("t", set).put("u", until); read(o)
+      d.save("sets", d.array("sets").put(o)); d.save("set", 0); d.save("end", 0)
+    }
+    main.button(if (running) "■ PARAR SERIE" else if (end > 0) "✔ GUARDAR SERIE" else "▶ EMPEZAR SERIE") {
       val now = System.currentTimeMillis()
       d.save("cur", ex[pick.value].getString("n"))
-      if (set == 0L) { d.save("set", now); d.save("rest", 0) } else {
-        val o = JSONObject().put("w", work).put("t", set).put("u", now); read(o)
-        d.save("sets", d.array("sets").put(o)); d.save("set", 0); d.save("rest", now)
-      }
+      if (set == 0L) { d.save("set", now); d.save("rest", 0); d.save("end", 0) }
+      else if (running) {
+        d.save("rest", now)
+        if (ex[pick.value].let { it.optBoolean("c") && !it.optBoolean("a") && !it.optBoolean("w") }) { build(); store(now) } else d.save("end", now)
+      } else store(end)
       sync()
     }
     main.addView(TextView(this).apply { gravity = Gravity.CENTER

@@ -31,13 +31,16 @@ class Data(private val c: Context) {
       array("works").objs().forEach { w -> work.add(listOf(fmt(w.getLong("s")), Time(w.getLong("e") - w.getLong("s")), sets.count { it.optLong("w") == w.getLong("s") })) }
       val log = mutableListOf<List<Any?>>(listOf("Entrenamiento", "Ejercicio", "Reps", "Reps izq.", "Reps der.", "Lastre (kg)", "Asistencia (kg)", "Goma", "Duración serie", "Descanso"))
       sets.forEachIndexed { i, s ->
+        if (i > 0 && label(sets[i - 1]) != label(s)) log.add(emptyList())
         val prev = sets.getOrNull(i - 1)?.takeIf { label(it) == label(s) }
         log.add(listOf(label(s), s.getString("e"), s.opt("r"), s.opt("l"), s.opt("d"), s.opt("b"), s.opt("a"), s.opt("g"),
           if (s.has("u")) Time(s.getLong("u") - s.getLong("t")) else null,
           prev?.let { Time(s.getLong("t") - it.optLong("u", it.getLong("t"))) }))
       }
       val sum = mutableListOf<List<Any?>>(listOf("Entrenamiento", "Ejercicio", "Series"))
-      sets.groupBy { label(it) to it.getString("e") }.forEach { (k, v) -> sum.add(listOf(k.first, k.second, v.size)) }
+      sets.groupBy { label(it) to it.getString("e") }.entries.forEachIndexed { i, x -> val (k, v) = x
+        if (i > 0 && sum.last()[0] != k.first) sum.add(emptyList())
+        sum.add(listOf(k.first, k.second, v.size)) }
       val cardio = mutableListOf<List<Any?>>(listOf("Fecha", "Actividad", "Duración", "Km"))
       val cj = JSONObject(p.getString("cardio", "{}")!!)
       cj.keys().asSequence().map { cj.getJSONObject(it) }.sortedBy { it.getLong("s") }.forEach {
@@ -50,7 +53,12 @@ class Data(private val c: Context) {
   }
 
   private fun xml(v: Any) = v.toString().replace("&", "&amp;").replace("<", "&lt;")
-  private fun sheet(rows: List<List<Any?>>) = rows.joinToString("", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>", "</sheetData></worksheet>") { r ->
+  private fun cols(head: List<Any?>) = head.mapIndexed { i, h ->
+    val w = when (h) { "Entrenamiento", "Fecha" -> 20; "Ejercicio" -> 26; "Duración serie" -> 18; else -> 14 }
+    "<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"$w\" customWidth=\"1\"/>"
+  }.joinToString("", "<cols>", "</cols>")
+
+  private fun sheet(rows: List<List<Any?>>) = rows.joinToString("", "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">" + cols(rows[0]) + "<sheetData>", "</sheetData></worksheet>") { r ->
     r.joinToString("", "<row>", "</row>") { v -> when (v) {
       null -> "<c/>"
       is Time -> "<c s=\"1\"><v>${v.ms / 86400000.0}</v></c>"

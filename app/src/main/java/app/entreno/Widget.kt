@@ -14,7 +14,7 @@ fun open(c: Context): PendingIntent = PendingIntent.getActivity(c, 0, Intent(c, 
 /** Actualiza widget y notificación según el estado del entrenamiento. */
 fun refresh(c: Context) {
   val d = Data(c)
-  val work = d.time("work"); val set = d.time("set"); val rest = d.time("rest")
+  val work = d.time("work"); val set = if (d.time("end") > 0) 0L else d.time("set"); val rest = d.time("rest")
   val since = if (set > 0) set else if (rest > 0) rest else work
   val text = if (work == 0L) "Toca para empezar" else if (set > 0) "Serie en curso" else if (rest > 0) "Descanso" else "Entrenando"
   val v = RemoteViews(c.packageName, R.layout.widget)
